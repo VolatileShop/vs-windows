@@ -24,9 +24,20 @@ Windows için macOS tarzı **dock** ve üstte **çentik (notch)**. Şık, hafif 
 ## Kullanım
 
 - **Dock:** uygulamaya tıkla → aç/öne getir; tekrar tıkla → simge durumuna küçült
-- **Çentik:** fareyle üzerine gel → müzik paneli açılır
-- **Görev çubuğunu geri getirmek:** sistem tepsisindeki VS Windows simgesine sağ tık → "VS Windows'tan Çık"
+- **Çentik:** fareyle üzerine gel → müzik paneli açılır; panelin sağ altındaki güç düğmesinden çıkabilirsin
+- **Görev çubuğunu geri getirmek:** çentikteki güç düğmesi veya sistem tepsisi → "VS Windows'tan Çık"
 - Uygulama kapanınca Windows görev çubuğu otomatik geri gelir
+
+### Güvenlik ağı
+
+Görev çubuğun asla kaybolmaz:
+
+- Uygulama hangi şekilde kapanırsa kapansın (Görev Yöneticisi'nden bile), yanındaki **nöbetçi süreç** görev çubuğunu otomatik geri getirir
+- Kendi kendine gelmezse: kurulum klasöründeki `vs-windows.exe`'yi `--restore-taskbar` parametresiyle çalıştır:
+  ```
+  "C:\Program Files\VS Windows\vs-windows.exe" --restore-taskbar
+  ```
+- Son çare: Görev Yöneticisi'nden "Windows Gezgini"ni yeniden başlat
 
 ## Güvenlik
 

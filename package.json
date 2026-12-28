@@ -1,6 +1,6 @@
 {
   "name": "vs-windows",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "VS Windows — macOS tarzı dock ve çentik ile premium Windows deneyimi",
   "private": true,
   "scripts": {

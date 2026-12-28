@@ -18,6 +18,24 @@ use tauri::{
 pub static APP_HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
 
 fn main() {
+    // --- Kurtarma modları (uygulamanın kendisi açılmadan çalışır) ---
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--restore-taskbar") {
+        taskbar::show_taskbars();
+        return;
+    }
+    // Nöbetçi mod: --watchdog <pid> — ana süreç ne şekilde ölürse ölsün
+    // görev çubuğunu geri getirir ve çıkar.
+    if let Some(pid_arg) = args.iter().position(|a| a == "--watchdog") {
+        if let Some(Ok(pid)) = args.get(pid_arg + 1).map(|s| s.parse::<u32>()) {
+            watchdog(pid);
+            return;
+        }
+    }
+
+    // Nöbetçiyi başlat (kendi pid'imizle)
+    spawn_watchdog();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -27,7 +45,9 @@ fn main() {
             media::media_action,
             taskbar::set_taskbar_hidden,
             center_dock,
+            update_dock_hot,
             set_notch_hot,
+            quit_app,
         ])
         .setup(|app| {
             let app = app.handle().clone();
@@ -51,13 +71,6 @@ fn main() {
             .resizable(false)
             .shadow(false)
             .focused(false)
-            .effects(tauri::utils::config::WindowEffectsConfig {
-                effects: vec![tauri::window::Effect::Acrylic],
-                state: None,
-                radius: None,
-                color: None,
-                interactive: false,
-            })
             .inner_size(dock_w, dock_h)
             .position((mw - dock_w) / 2.0, mh - dock_h - 6.0)
             .build()?;
@@ -134,6 +147,43 @@ fn main() {
         });
 }
 
+/// Ana süreci izleyen nöbetçi: süreç ölünce görev çubuğunu geri getirir.
+fn watchdog(parent_pid: u32) {
+    use windows::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, INFINITE, PROCESS_ACCESS_RIGHTS, PROCESS_SYNCHRONIZE,
+    };
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_ACCESS_RIGHTS(PROCESS_SYNCHRONIZE.0), false, parent_pid) {
+            let _ = WaitForSingleObject(h, INFINITE);
+        }
+    }
+    taskbar::show_taskbars();
+    std::process::exit(0);
+}
+
+/// Nöbetçi süreci kendi kopyamızdan ayrık olarak başlatır
+fn spawn_watchdog() {
+    let exe = match std::env::current_exe() {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    let pid = std::process::id();
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let _ = std::process::Command::new(exe)
+        .arg("--watchdog")
+        .arg(pid.to_string())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn();
+}
+
+/// Çentikten/kısayoldan çıkış: görev çubuğunu geri getir ve kapan
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    taskbar::restore_all();
+    app.exit(0);
+}
+
 /// Birincil monitörün mantıksal boyutları ve ölçek çarpanı
 fn primary_screen(app: &tauri::AppHandle) -> (f64, f64, f64) {
     if let Some(m) = app.primary_monitor().ok().flatten() {
@@ -145,22 +195,41 @@ fn primary_screen(app: &tauri::AppHandle) -> (f64, f64, f64) {
     }
 }
 
-/// Dock içeriğine göre boyutlanıp yeniden ortalanır (JS'ten çağrılır).
-/// `height` 124 sabittir (bar 64 + tooltip bandı); hot rect yalnız bar alanıdır.
+/// Dock içeriğe göre kurulur ve ortalanır (JS'ten çağrılır).
+/// Pencere: bar + iki yanda büyüme boşluğu (MARGIN). Sadece bar alanı tıklanabilir.
 #[tauri::command]
-fn center_dock(app: tauri::AppHandle, width: f64, height: f64) {
+fn center_dock(app: tauri::AppHandle, width: f64, height: f64, bar_x: f64, bar_w: f64) {
     let Some(win) = app.get_webview_window("dock") else { return };
     let (mw, mh, _sf) = primary_screen(&app);
     let _ = win.set_size(LogicalSize::new(width, height));
     let _ = win.set_position(LogicalPosition::new((mw - width) / 2.0, mh - height - 6.0));
+    set_dock_bar_rect(&app, bar_x, bar_w);
+}
 
-    // Hot rect: pencerenin alttaki bar kısmı (son 70 mantıksal px)
+/// Büyüme sırasında barın genişleyen sınırını günceller (JS'ten çağrılır).
+/// Bar pencerede yatay ortalanmıştır.
+#[tauri::command]
+fn update_dock_hot(app: tauri::AppHandle, bar_w: f64) {
+    let Some(win) = app.get_webview_window("dock") else { return };
+    let size = win.outer_size().unwrap_or_default();
     let sf = win.scale_factor().unwrap_or(1.0);
-    if let Ok(pos) = win.outer_position() {
-        let size = win.outer_size().unwrap_or_default();
-        let bar_h = (70.0 * sf).round() as i32;
-        hook::set_dock_rect(pos.x, pos.y + size.height as i32 - bar_h, size.width as i32, bar_h);
-    }
+    let pos = win.outer_position().unwrap_or_default();
+    let bw = (bar_w * sf).round() as i32;
+    let bar_h = (70.0 * sf).round() as i32;
+    let x = pos.x + (size.width as i32 - bw) / 2;
+    hook::set_dock_rect(x, pos.y + size.height as i32 - bar_h, bw, bar_h);
+}
+
+/// Dock bar alanının tıklanabilir rect'ini fiziksel pikselde hesaplar
+fn set_dock_bar_rect(app: &tauri::AppHandle, bar_x: f64, bar_w: f64) {
+    let Some(win) = app.get_webview_window("dock") else { return };
+    let sf = win.scale_factor().unwrap_or(1.0);
+    let pos = win.outer_position().unwrap_or_default();
+    let size = win.outer_size().unwrap_or_default();
+    let bar_h = (70.0 * sf).round() as i32;
+    let bx = pos.x + (bar_x * sf).round() as i32;
+    let bw = (bar_w * sf).round() as i32;
+    hook::set_dock_rect(bx, pos.y + size.height as i32 - bar_h, bw, bar_h);
 }
 
 /// Çentiğin aktif (tıklanabilir) alan boyutunu günceller (JS'ten çağrılır, mantıksal px)

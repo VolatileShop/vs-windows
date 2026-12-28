@@ -106,6 +106,7 @@
   document.getElementById("btn-prev").addEventListener("click", () => invoke("media_action", { action: "prev" }));
   document.getElementById("btn-next").addEventListener("click", () => invoke("media_action", { action: "next" }));
   document.getElementById("btn-play").addEventListener("click", () => invoke("media_action", { action: "toggle" }));
+  document.getElementById("btn-quit").addEventListener("click", () => invoke("quit_app"));
 
   setHot(IDLE.w, IDLE.h);
 })();
