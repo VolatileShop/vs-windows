@@ -17,6 +17,7 @@
   let mouseX = -9999;
   let scales = [];
   let tooltipFor = null;
+  let renderedSig = null;
 
   function fallbackIcon(name) {
     // ikonu olmayan uygulamalar için harfli rozet
@@ -165,9 +166,26 @@
     requestAnimationFrame(tick);
   }
 
+  // Sıra + ikonlar değişmediyse DOM'u yeniden çizme (ikonların yer değiştirmesini
+  // ve animasyon sıfırlanmasını önler); yalnızca odak noktalarını güncelle.
+  function onApps(newApps) {
+    apps = newApps || [];
+    const sig = apps.map((a) => `${a.id}|${a.icon ? "i" : "n"}`).join(",");
+    if (sig !== renderedSig) {
+      renderedSig = sig;
+      render();
+    } else {
+      els.forEach((e, i) => {
+        const app = apps[i];
+        if (!app) return;
+        const dot = e.el.querySelector(".dot");
+        if (dot) dot.classList.toggle("focused", !!app.focused);
+      });
+    }
+  }
+
   listen("apps", (ev) => {
-    apps = ev.payload || [];
-    render();
+    onApps(ev.payload);
   });
 
   listen("fullscreen", (ev) => {
@@ -175,9 +193,27 @@
     if (ev.payload) hideTooltip();
   });
 
+  // Çubuğa giriş/çıkış anında imlecin bar içi konumu Rust'tan bildirilir (mousemove kaçağı)
+  listen("dock-cursor", (ev) => {
+    if (ev.payload == null) {
+      mouseX = -9999;
+      hideTooltip();
+      return;
+    }
+    mouseX = ev.payload;
+    // Tooltip'i de konumdan türet (mouseover olayı da giriş anında kaçabilir)
+    let best = -1;
+    let bestD = Infinity;
+    els.forEach((e, i) => {
+      const d = Math.abs((e.baseCenter ?? 0) - (mouseX - dock.getBoundingClientRect().left));
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    if (best >= 0 && bestD < 34) showTooltip(best);
+    else hideTooltip();
+  });
+
   invoke("list_apps").then((initial) => {
-    apps = initial || [];
-    render();
+    onApps(initial);
     requestAnimationFrame(tick);
   });
 })();

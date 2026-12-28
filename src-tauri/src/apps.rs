@@ -61,13 +61,16 @@ const SKIP_CLASSES: &[&str] = &[
     "Windows.UI.Composition.DesktopWindowContentBridge",
 ];
 
-/// Görünür, dock'a layık tüm uygulama pencereleri (z sırasına göre)
+/// Görünür, dock'a layık tüm uygulama pencereleri (z sırasına göre).
+/// Sıra kararlı olmalı: HashMap rastgele sıraladığı için Vec + seen set
+/// kullanıyoruz — yoksa dock ikonları her saniye yer değiştirir.
 pub fn running_apps() -> Vec<AppInfo> {
     let hwnds = enum_top_level_windows();
 
     let my_pid = std::process::id();
     let my_exe = std::env::current_exe().ok().map(|p| p.to_string_lossy().to_lowercase());
-    let mut by_path: HashMap<String, AppInfo> = HashMap::new();
+    let mut apps: Vec<AppInfo> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let fg = unsafe { GetForegroundWindow() };
     let fg_id = fg.0 as isize;
 
@@ -81,10 +84,10 @@ pub fn running_apps() -> Vec<AppInfo> {
         if Some(&pl) == my_exe.as_ref() {
             continue;
         }
-        if let Some(existing) = by_path.get(&pl) {
-            // Aynı uygulamanın ikinci penceresi: odak değişimini yansıt
-            if id == fg_id && !existing.focused {
-                if let Some(e) = by_path.get_mut(&pl) {
+        if seen.contains(&pl) {
+            // Aynı uygulamanın ikinci penceresi: odak durumunu yansıt
+            if id == fg_id {
+                if let Some(e) = apps.iter_mut().find(|a| a.path.to_lowercase() == pl) {
                     e.focused = true;
                 }
             }
@@ -95,19 +98,17 @@ pub fn running_apps() -> Vec<AppInfo> {
             continue;
         }
         let icon = icon_for(&path);
-        by_path.insert(
-            pl,
-            AppInfo {
-                id,
-                name: shorten_title(&name),
-                path,
-                icon,
-                focused: id == fg_id,
-            },
-        );
+        seen.insert(pl);
+        apps.push(AppInfo {
+            id,
+            name: shorten_title(&name),
+            path,
+            icon,
+            focused: id == fg_id,
+        });
     }
 
-    by_path.into_values().collect()
+    apps
 }
 
 fn enum_top_level_windows() -> Vec<HWND> {

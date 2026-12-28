@@ -81,6 +81,12 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
             if let Some(app) = APP.get() {
                 if let Some(dock) = app.get_webview_window("dock") {
                     let _ = dock.set_ignore_cursor_events(inside_dock);
+                    // Tıklanabilirlik açıldığı ANDAKI mousemove kaybolur; imlecin
+                    // bar içi mantıksal x konumunu doğrudan gönder.
+                    let p = dock.outer_position().unwrap_or_default();
+                    let sf = dock.scale_factor().unwrap_or(1.0);
+                    let rel = (pt.x - p.x) as f64 / sf;
+                    let _ = app.emit("dock-cursor", if inside_dock { Some(rel) } else { None });
                 }
             }
         }
