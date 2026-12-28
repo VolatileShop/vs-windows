@@ -1,0 +1,14 @@
+{
+  "name": "vs-windows",
+  "version": "1.0.0",
+  "description": "VS Windows — macOS tarzı dock ve çentik ile premium Windows deneyimi",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icon": "tauri icon src-tauri/icons/app-icon.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

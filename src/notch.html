@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>VS Windows Notch</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="notch-page">
+    <div id="island">
+      <div id="idle-row">
+        <span id="clock">--:--</span>
+        <div id="eq"><i></i><i></i><i></i></div>
+      </div>
+      <div id="panel">
+        <div class="media-row">
+          <img id="art" class="hidden" alt="" />
+          <div class="meta">
+            <div id="mtitle">Müzik çalmıyor</div>
+            <div id="martist"></div>
+          </div>
+        </div>
+        <div class="progress"><div id="fill"></div></div>
+        <div class="times">
+          <span id="tcur">0:00</span>
+          <span id="tdur">0:00</span>
+        </div>
+        <div class="controls">
+          <button id="btn-prev" title="Önceki">
+            <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 6v12l-9-6z"/></svg>
+          </button>
+          <button id="btn-play" class="main" title="Oynat / Duraklat">
+            <svg id="ic-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="ic-pause" viewBox="0 0 24 24" style="display:none"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+          </button>
+          <button id="btn-next" title="Sonraki">
+            <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 6v12l9-6z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <script src="notch.js"></script>
+  </body>
+</html>
